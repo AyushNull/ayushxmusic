@@ -384,21 +384,11 @@ async def get_thumb(videoid, user_id=None, custom_thumb=None, title=None, durati
     if custom_thumb and str(custom_thumb).startswith("http"):
         thumb_urls.append(custom_thumb)
 
-    if str(videoid).startswith("saavn_"):
-        sid = str(videoid).replace("saavn_", "").strip()
-        try:
-            from Ayush.platforms.Youtube import get_saavn_stream_sync
-            sdata = get_saavn_stream_sync(sid)
-            if sdata and sdata.get("thumb"):
-                thumb_urls.append(sdata["thumb"])
-        except Exception:
-            pass
-    else:
-        thumb_urls.extend([
-            f"https://img.youtube.com/vi/{videoid}/maxresdefault.jpg",
-            f"https://img.youtube.com/vi/{videoid}/hqdefault.jpg",
-            f"https://i.ytimg.com/vi/{videoid}/hqdefault.jpg",
-        ])
+    thumb_urls.extend([
+        f"https://img.youtube.com/vi/{videoid}/maxresdefault.jpg",
+        f"https://img.youtube.com/vi/{videoid}/hqdefault.jpg",
+        f"https://i.ytimg.com/vi/{videoid}/hqdefault.jpg",
+    ])
 
     downloaded = False
     async with aiohttp.ClientSession() as s:
@@ -427,32 +417,19 @@ async def get_thumb(videoid, user_id=None, custom_thumb=None, title=None, durati
     # Metadata
     clean_meta_title = clean_title(title) if title else ""
     meta_dur = duration if duration else ""
-    views = "320kbps HD"
+    views = "HD"
 
-    if str(videoid).startswith("saavn_"):
-        sid = str(videoid).replace("saavn_", "").strip()
-        views = "320kbps HD"
-        if not clean_meta_title or not meta_dur:
-            try:
-                from Ayush.platforms.Youtube import get_saavn_stream_sync
-                sdata = get_saavn_stream_sync(sid)
-                if sdata:
-                    clean_meta_title = clean_meta_title or clean_title(sdata.get("title", ""))
-                    meta_dur = meta_dur or sdata.get("duration_min", "")
-            except Exception:
-                pass
-    else:
-        try:
-            url = f"https://www.youtube.com/watch?v={videoid}"
-            results = VideosSearch(url, limit=1)
-            res = await results.next()
-            if res and res.get("result"):
-                data = res["result"][0]
-                clean_meta_title = clean_meta_title or clean_title(data.get("title", ""))
-                meta_dur = meta_dur or data.get("duration", "03:45")
-                views = data.get("viewCount", {}).get("short", "1.2M")
-        except Exception:
-            pass
+    try:
+        url = f"https://www.youtube.com/watch?v={videoid}"
+        results = VideosSearch(url, limit=1)
+        res = await results.next()
+        if res and res.get("result"):
+            data = res["result"][0]
+            clean_meta_title = clean_meta_title or clean_title(data.get("title", ""))
+            meta_dur = meta_dur or data.get("duration", "03:45")
+            views = data.get("viewCount", {}).get("short", "1.2M")
+    except Exception:
+        pass
 
     title = clean_meta_title or "Playing Music"
     duration = meta_dur or "03:45"
