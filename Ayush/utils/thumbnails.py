@@ -3,11 +3,8 @@ import os
 import re
 import aiofiles
 import aiohttp
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 from py_yt import VideosSearch
-import random
-import textwrap
-import config
 
 try:
     from config import YOUTUBE_IMG_URL
@@ -47,7 +44,7 @@ def add_corners(im, rad=100):
     return im
 
 
-def clean_title(title: str, max_chars: int = 38) -> str:
+def clean_title(title: str, max_chars: int = 90) -> str:
     title = re.sub(r"\(.*?\)|\[.*?\]", "", title)
     title = re.sub(r"[\"\'|#@*:]", "", title)
     title = re.sub(r"\s+", " ", title).strip()
@@ -82,296 +79,111 @@ async def _get_user_dp(user_id):
 
 
 # ================= NEON COLORS =================
-NEON_COLORS = [
-    ("#ff004f", "#ff2f7d"),  # red
-    ("#ff00c8", "#ff4ddb"),  # pink
-    ("#00ff99", "#4dffc3"),  # green
-    ("#00aaff", "#4dc3ff"),  # blue
-    ("#ffd000", "#ffe066"),  # yellow
-]
 
 
 # ================= STYLE 1: NEON CARD =================
-def gen_thumb_style1(yt, title, duration, views, videoid, user_img=None):
-    bg = yt.resize((1280, 720))
-    bg = bg.filter(ImageFilter.GaussianBlur(22))
-    bg = ImageEnhance.Brightness(bg).enhance(0.40)
+ACCENTS = [(255, 77, 141), (124, 92, 255), (0, 209, 178)]
+W, H = 1280, 720
+
+
+def _font(name: str, size: int):
+    try:
+        return ImageFont.truetype(f"Ayush/assets/{name}", size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _rounded(size, radius):
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius, fill=255)
+    return mask
+
+
+def _wrap(draw, text, font, width, lines=3):
+    words, out, line = text.split(), [], ""
+    for word in words:
+        trial = f"{line} {word}".strip()
+        if draw.textlength(trial, font=font) <= width or not line:
+            line = trial
+        else:
+            out.append(line)
+            line = word
+    out.append(line)
+    if len(out) > lines:
+        out = out[:lines]
+        out[-1] += "…"
+    for i, text_line in enumerate(out):
+        while draw.textlength(out[i], font=font) > width and len(out[i]) > 2:
+            out[i] = out[i][:-2] + "…"
+    return out
+
+
+def render_card(art, title, duration, views, accent, user_img=None):
+    """1280x720 now-playing card."""
+    art = art.convert("RGB")
+    # Blur a small copy: much cheaper than blurring at full size
+    bg = ImageOps.fit(art, (W // 8, H // 8)).filter(ImageFilter.GaussianBlur(5)).resize((W, H))
+    bg = Image.blend(bg, Image.new("RGB", (W, H), (12, 10, 24)), 0.62).convert("RGBA")
+
+    glow = Image.new("RGBA", (W // 4, H // 4))
+    gdraw = ImageDraw.Draw(glow)
+    gdraw.ellipse((-60, -60, 110, 100), fill=accent + (120,))
+    gdraw.ellipse((230, 110, 390, 260), fill=accent + (70,))
+    bg.alpha_composite(glow.filter(ImageFilter.GaussianBlur(28)).resize((W, H)))
+
+    panel = Image.new("RGBA", (W, H))
+    ImageDraw.Draw(panel).rounded_rectangle((44, 72, 1236, 648), 40, fill=(255, 255, 255, 20), outline=(255, 255, 255, 45), width=2)
+    bg.alpha_composite(panel)
+
+    size = (440, 440)
+    shadow = Image.new("RGBA", (W, H))
+    ImageDraw.Draw(shadow).rounded_rectangle((92, 158, 532, 598), 34, fill=(0, 0, 0, 170))
+    bg.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(24)))
+    cover = ImageOps.fit(art, size, Image.LANCZOS)
+    bg.paste(cover, (92, 140), _rounded(size, 34))
 
     draw = ImageDraw.Draw(bg)
-    glow_color, border_color = random.choice(NEON_COLORS)
+    x, right = 590, 1180
+    small, info = _font("font.ttf", 26), _font("font2.ttf", 28)
+    pill = draw.textlength("NOW PLAYING", font=small) + 48
+    draw.rounded_rectangle((x, 140, x + pill, 188), 24, fill=accent)
+    draw.text((x + 24, 164), "NOW PLAYING", font=small, fill="white", anchor="lm")
 
-    thumb_w, thumb_h = 840, 460
-    yt_thumb = yt.resize((thumb_w, thumb_h))
+    title_font = _font("font.ttf", 52)
+    y = 222
+    for line in _wrap(draw, title, title_font, right - x):
+        draw.text((x, y), line, font=title_font, fill="white")
+        y += 66
+    draw.text((x, y + 14), f"{views}  •  {duration}", font=info, fill=(200, 196, 220))
 
-    mask = Image.new("L", (thumb_w, thumb_h), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(
-        (0, 0, thumb_w, thumb_h), radius=25, fill=255
-    )
-    yt_thumb.putalpha(mask)
+    # Progress bar
+    draw.rounded_rectangle((x, 470, right, 480), 5, fill=(255, 255, 255, 60))
+    knob = x + 13
+    draw.rounded_rectangle((x, 470, knob, 480), 5, fill=accent)
+    draw.ellipse((knob - 13, 462, knob + 13, 488), fill="white")
+    draw.text((x, 500), "00:00", font=info, fill=(200, 196, 220))
+    draw.text((right, 500), str(duration), font=info, fill=(200, 196, 220), anchor="ra")
 
-    x = (1280 - thumb_w) // 2
-    y = 160
+    # Controls: previous, pause, next
+    cx, cy = (x + right) // 2, 582
+    draw.ellipse((cx - 38, cy - 38, cx + 38, cy + 38), fill="white")
+    for dx in (-13, 5):
+        draw.rounded_rectangle((cx + dx, cy - 17, cx + dx + 8, cy + 17), 3, fill=(20, 16, 34))
+    for direction in (-1, 1):
+        base = cx + direction * 110
+        for offset in (0, 22):
+            a = base + direction * offset
+            draw.polygon([(a, cy - 15), (a, cy + 15), (a + direction * 22, cy)], fill="white")
 
-    glow = Image.new("RGBA", bg.size, (0, 0, 0, 0))
-    gdraw = ImageDraw.Draw(glow)
-    gdraw.rounded_rectangle(
-        (x - 25, y - 25, x + thumb_w + 25, y + thumb_h + 25),
-        radius=35,
-        fill=glow_color,
-    )
-    glow = glow.filter(ImageFilter.GaussianBlur(35))
-    bg.alpha_composite(glow)
-
-    border = Image.new("RGBA", bg.size, (0, 0, 0, 0))
-    bdraw = ImageDraw.Draw(border)
-    bdraw.rounded_rectangle(
-        (x - 6, y - 6, x + thumb_w + 6, y + thumb_h + 6),
-        radius=30,
-        outline=border_color,
-        width=6,
-    )
-    bg.alpha_composite(border)
-    bg.paste(yt_thumb, (x, y), yt_thumb)
-
-    try:
-        title_font = ImageFont.truetype("Ayush/assets/font.ttf", 46)
-        info_font = ImageFont.truetype("Ayush/assets/font2.ttf", 30)
-        watermark_font = ImageFont.truetype("Ayush/assets/font2.ttf", 24)
-    except Exception:
-        title_font = ImageFont.load_default()
-        info_font = ImageFont.load_default()
-        watermark_font = ImageFont.load_default()
-
-    title_w = draw.textlength(title, font=title_font)
-    draw.text(
-        (1280 - title_w - 40, 40),
-        title,
-        font=title_font,
-        fill="white",
-    )
-
-    draw.text(
-        (40, 650),
-        f"TIME: {duration}",
-        font=info_font,
-        fill=border_color,
-    )
-
-    vw = draw.textlength(f"VIEWS: {views}", font=info_font)
-    draw.text(
-        (1280 - vw - 40, 650),
-        f"VIEWS: {views}",
-        font=info_font,
-        fill=border_color,
-    )
-
-    draw.text(
-        (30, 30),
-        "AYUSH MUSIC",
-        font=watermark_font,
-        fill=border_color,
-    )
-    return bg
-
-
-# ================= STYLE 2: CIRCLE DISC POSTER =================
-def gen_thumb_style2(yt, title, duration, views, videoid, user_img=None):
-    image1 = yt.resize((1280, 720))
-    image2 = image1.convert("RGBA")
-    background = image2.filter(ImageFilter.BoxBlur(28))
-    enhancer = ImageEnhance.Brightness(background)
-    background = enhancer.enhance(0.50)
-
-    Xcenter = yt.width / 2
-    Ycenter = yt.height / 2
-    crop_size = min(yt.width, yt.height) // 2
-    x1 = max(0, Xcenter - crop_size)
-    y1 = max(0, Ycenter - crop_size)
-    x2 = min(yt.width, Xcenter + crop_size)
-    y2 = min(yt.height, Ycenter + crop_size)
-    
-    logo = yt.crop((x1, y1, x2, y2)).convert("RGBA")
-    logo = logo.resize((365, 365), Image.LANCZOS)
-    add_corners(logo)
-
-    glow_color, border_color = random.choice(NEON_COLORS)
-    ring = Image.new("RGBA", (395, 395), (0, 0, 0, 0))
-    rdraw = ImageDraw.Draw(ring)
-    rdraw.ellipse((0, 0, 395, 395), fill=glow_color)
-    ring = ring.filter(ImageFilter.GaussianBlur(15))
-    
-    disc_x = int((1280 - 365) / 2)
-    disc_y = 120
-    
-    background.paste(ring, (disc_x - 15, disc_y - 15), mask=ring)
-    background.paste(logo, (disc_x, disc_y), mask=logo)
-
-    border_ring = Image.new("RGBA", (375, 375), (0, 0, 0, 0))
-    brdraw = ImageDraw.Draw(border_ring)
-    brdraw.ellipse((0, 0, 375, 375), outline=border_color, width=5)
-    background.paste(border_ring, (disc_x - 5, disc_y - 5), mask=border_ring)
-
-    draw = ImageDraw.Draw(background)
-    try:
-        font_large = ImageFont.truetype("Ayush/assets/font.ttf", 46)
-        font_mid = ImageFont.truetype("Ayush/assets/font.ttf", 36)
-        font_small = ImageFont.truetype("Ayush/assets/font2.ttf", 28)
-    except Exception:
-        font_large = ImageFont.load_default()
-        font_mid = ImageFont.load_default()
-        font_small = ImageFont.load_default()
-
-    header_text = "NOW PLAYING"
-    hw = draw.textlength(header_text, font=font_large)
-    draw.text(
-        ((1280 - hw) / 2, 35),
-        header_text,
-        fill="white",
-        stroke_width=2,
-        stroke_fill=border_color,
-        font=font_large,
-    )
-
-    tw = draw.textlength(title, font=font_mid)
-    draw.text(
-        ((1280 - tw) / 2, 520),
-        title,
-        fill="white",
-        font=font_mid,
-    )
-
-    info_str = f"Duration: {duration} min   |   Views: {views}"
-    iw = draw.textlength(info_str, font=font_small)
-    draw.text(
-        ((1280 - iw) / 2, 590),
-        info_str,
-        fill=glow_color,
-        font=font_small,
-    )
-
-    # User Profile Avatar badge at bottom right
     if user_img:
-        try:
-            u_img = user_img.resize((90, 90), Image.LANCZOS)
-            add_corners(u_img, rad=45)
-            background.paste(u_img, (1140, 590), mask=u_img)
-        except Exception:
-            pass
+        avatar = ImageOps.fit(user_img.convert("RGB"), (76, 76))
+        draw.ellipse((454, 100, 542, 188), fill=accent)
+        bg.paste(avatar, (460, 106), _rounded((76, 76), 38))
 
-    return background
+    draw.text((W - 44, 690), "AYUSH MUSIC", font=small, fill=(255, 255, 255, 190), anchor="rs")
+    return bg.convert("RGB")
 
 
-# ================= STYLE 3: FALLENMUSIC DISC FRAME + USER DP =================
-def gen_thumb_style3(yt, title, duration, views, videoid, user_img=None):
-    image1 = yt.resize((1280, 720))
-    image2 = image1.convert("RGBA")
-    background = image2.filter(ImageFilter.BoxBlur(20))
-    enhancer = ImageEnhance.Brightness(background)
-    background = enhancer.enhance(0.55)
-
-    circle_asset = "Ayush/assets/circle.png"
-    if os.path.exists(circle_asset):
-        try:
-            bg_circle = Image.open(circle_asset).convert("RGBA")
-            image3 = changeImageSize(1280, 720, bg_circle)
-        except Exception:
-            image3 = None
-    else:
-        image3 = None
-
-    # Big circular crop for song thumbnail
-    Xcenter = yt.width / 2
-    Ycenter = yt.height / 2
-    crop_size = min(yt.width, yt.height) // 2
-    x1 = max(0, Xcenter - crop_size)
-    y1 = max(0, Ycenter - crop_size)
-    x2 = min(yt.width, Xcenter + crop_size)
-    y2 = min(yt.height, Ycenter + crop_size)
-    
-    logo = yt.crop((x1, y1, x2, y2)).convert("RGBA")
-    logo = logo.resize((365, 365), Image.LANCZOS)
-    add_corners(logo)
-
-    width = int((1280 - 365) / 2)
-    background.paste(logo, (width + 2, 138), mask=logo)
-
-    # Small circular crop for User DP
-    if user_img:
-        try:
-            u_img = user_img.resize((107, 107), Image.LANCZOS)
-            add_corners(u_img)
-            border_dp = Image.new("RGBA", (107, 107), (0, 0, 0, 0))
-            b_draw = ImageDraw.Draw(border_dp)
-            b_draw.ellipse((0, 0, 107, 107), outline="white", width=3)
-            u_img.alpha_composite(border_dp)
-            background.paste(u_img, (710, 427), mask=u_img)
-        except Exception:
-            pass
-    else:
-        default_dp = Image.new("RGBA", (107, 107), (0, 0, 0, 0))
-        d_draw = ImageDraw.Draw(default_dp)
-        d_draw.ellipse((0, 0, 107, 107), fill=(75, 75, 105, 255), outline="white", width=3)
-        background.paste(default_dp, (710, 427), mask=default_dp)
-
-    if image3:
-        background.paste(image3, (0, 0), mask=image3)
-
-    draw = ImageDraw.Draw(background)
-    try:
-        font = ImageFont.truetype("Ayush/assets/font.ttf", 45)
-        arial = ImageFont.truetype("Ayush/assets/font2.ttf", 30)
-    except Exception:
-        font = ImageFont.load_default()
-        arial = ImageFont.load_default()
-
-    header_text = "STARTED PLAYING"
-    hw = draw.textlength(header_text, font=font)
-    draw.text(
-        ((1280 - hw) / 2, 25),
-        header_text,
-        fill="white",
-        stroke_width=2,
-        stroke_fill="grey",
-        font=font,
-    )
-
-    para = textwrap.wrap(title, width=32)
-    try:
-        if len(para) > 0 and para[0]:
-            tw1 = draw.textlength(para[0], font=font)
-            draw.text(
-                ((1280 - tw1) / 2, 530),
-                para[0],
-                fill="white",
-                stroke_width=1,
-                stroke_fill="white",
-                font=font,
-            )
-        if len(para) > 1 and para[1]:
-            tw2 = draw.textlength(para[1], font=font)
-            draw.text(
-                ((1280 - tw2) / 2, 580),
-                para[1],
-                fill="white",
-                stroke_width=1,
-                stroke_fill="white",
-                font=font,
-            )
-    except Exception:
-        pass
-
-    dur_text = f"Duration: {duration} Mins"
-    dw = draw.textlength(dur_text, font=arial)
-    draw.text(
-        ((1280 - dw) / 2, 660),
-        dur_text,
-        fill="white",
-        font=arial,
-    )
-    return background
-
-
-# ================= MAIN =================
 async def get_thumb(videoid, user_id=None, custom_thumb=None, title=None, duration=None):
     global THUMB_COUNTER
     os.makedirs('cache', exist_ok=True)
@@ -439,13 +251,8 @@ async def get_thumb(videoid, user_id=None, custom_thumb=None, title=None, durati
 
     try:
         THUMB_COUNTER += 1
-        rem = THUMB_COUNTER % 3
-        if rem == 1:
-            bg = await asyncio.get_event_loop().run_in_executor(None, gen_thumb_style1, yt, title, duration, views, videoid, user_img)
-        elif rem == 2:
-            bg = await asyncio.get_event_loop().run_in_executor(None, gen_thumb_style2, yt, title, duration, views, videoid, user_img)
-        else:
-            bg = await asyncio.get_event_loop().run_in_executor(None, gen_thumb_style3, yt, title, duration, views, videoid, user_img)
+        accent = ACCENTS[THUMB_COUNTER % len(ACCENTS)]
+        bg = await asyncio.get_event_loop().run_in_executor(None, render_card, yt, title, duration, views, accent, user_img)
 
         bg.save(out_file)
         if os.path.exists(temp_file):

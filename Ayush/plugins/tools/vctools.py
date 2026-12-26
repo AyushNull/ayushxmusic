@@ -3,6 +3,7 @@ from pyrogram.types import Message, InlineKeyboardButton, InlineKeyboardMarkup
 
 from Ayush import app
 from Ayush.core.call import Aayu
+from Ayush.misc import db
 from config import BANNED_USERS
 
 
@@ -35,13 +36,13 @@ async def vc_tools_handler(client, message: Message):
             )
 
         # VC Info
-        is_playing = Aayu.is_playing(chat_id) if hasattr(Aayu, "is_playing") else True
+        is_playing = bool(db.get(chat_id))
         text = (
             f"<blockquote>🎙️ <b><u>ᴠᴏɪᴄᴇ ᴄʜᴀᴛ ᴅɪᴀɢɴᴏsᴛɪᴄs</u></b>\n\n"
             f"🏷️ <b>ᴄʜᴀᴛ :</b> {chat.title}\n"
             f"🆔 <b>ᴄʜᴀᴛ ɪᴅ :</b> <code>{chat_id}</code>\n"
             f"⚡ <b>ʙᴏᴛ sᴛᴀᴛᴜs :</b> {'🟢 sᴛʀᴇᴀᴍɪɴɢ' if is_playing else '🟡 ʀᴇᴀᴅʏ'}\n"
-            f"🎧 <b>ᴀᴜᴅɪᴏ ᴇɴɢɪɴᴇ :</b> ᴘʏ-ᴛɢᴄᴀʟʟs v0.8.4\n"
+            f"🎧 <b>ᴀᴜᴅɪᴏ ᴇɴɢɪɴᴇ :</b> ᴘʏ-ᴛɢᴄᴀʟʟs v0.9.7\n"
             f"📡 <b>ʙɪᴛʀᴀᴛᴇ :</b> 48ᴋʜᴢ / 320ᴋʙᴘs (sᴛᴇʀᴇᴏ)</blockquote>"
         )
 

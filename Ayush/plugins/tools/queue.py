@@ -339,7 +339,7 @@ async def queued_tracks(client, CallbackQuery: CallbackQuery, _):
 
             msg = msg.replace("✨", "")
 
-        link = await DilBin(msg)
+        link = await AayuBin(msg)
 
         med = InputMediaPhoto(media=link, caption=_["queue_3"].format(link))
 

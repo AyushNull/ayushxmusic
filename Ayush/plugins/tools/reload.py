@@ -106,7 +106,7 @@ async def restartbot(client, message: Message, _):
 
         db[message.chat.id] = []
 
-        await Dil.stop_stream_force(message.chat.id)
+        await Aayu.stop_stream_force(message.chat.id)
 
     except:
 
@@ -160,7 +160,7 @@ async def restartbot(client, message: Message, _):
 
             db[chat_id] = []
 
-            await Dil.stop_stream_force(chat_id)
+            await Aayu.stop_stream_force(chat_id)
 
         except:
 

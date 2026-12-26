@@ -1,5 +1,7 @@
+from Ayush import app
 from Ayush.misc import SUDOERS
 from Ayush.utils.database import get_lang, is_maintenance
+from config import SUPPORT_CHAT
 from strings import get_string
 
 

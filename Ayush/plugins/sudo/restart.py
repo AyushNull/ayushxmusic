@@ -138,7 +138,7 @@ async def update_(client, message, _):
 
     if len(_final_updates_) > 4096:
 
-        url = await DilBin(updates)
+        url = await AayuBin(updates)
 
         nrs = await response.edit(
 

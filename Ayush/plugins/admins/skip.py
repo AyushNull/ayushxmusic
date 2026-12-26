@@ -49,7 +49,7 @@ async def skip(cli, message: Message, _, chat_id):
                                         ),
                                         reply_markup=close_markup(_),
                                     )
-                                    await Dil.stop_stream(chat_id)
+                                    await Aayu.stop_stream(chat_id)
                                 except:
                                     return
                                 break
@@ -76,7 +76,7 @@ async def skip(cli, message: Message, _, chat_id):
                     reply_markup=close_markup(_),
                 )
                 try:
-                    return await Dil.stop_stream(chat_id)
+                    return await Aayu.stop_stream(chat_id)
                 except:
                     return
         except:
@@ -87,7 +87,7 @@ async def skip(cli, message: Message, _, chat_id):
                     ),
                     reply_markup=close_markup(_),
                 )
-                return await Dil.stop_stream(chat_id)
+                return await Aayu.stop_stream(chat_id)
             except:
                 return
     queued = check[0]["file"]
