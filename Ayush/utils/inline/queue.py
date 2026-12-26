@@ -14,11 +14,15 @@ def queue_markup(
     not_dur = [
         [
             InlineKeyboardButton(
-                text=_["QU_B_1"],
+                text="ǫᴜᴇᴜᴇ ʟɪsᴛ",
                 callback_data=f"GetQueued {CPLAY}|{videoid}",
             ),
             InlineKeyboardButton(
-                text=_["CLOSE_BUTTON"],
+                text="ʙᴀᴄᴋ",
+                callback_data="settingsback_helper",
+            ),
+            InlineKeyboardButton(
+                text="ᴄʟᴏsᴇ",
                 callback_data="close",
             ),
         ]
@@ -32,11 +36,15 @@ def queue_markup(
         ],
         [
             InlineKeyboardButton(
-                text=_["QU_B_1"],
+                text="ǫᴜᴇᴜᴇ ʟɪsᴛ",
                 callback_data=f"GetQueued {CPLAY}|{videoid}",
             ),
             InlineKeyboardButton(
-                text=_["CLOSE_BUTTON"],
+                text="ʙᴀᴄᴋ",
+                callback_data="settingsback_helper",
+            ),
+            InlineKeyboardButton(
+                text="ᴄʟᴏsᴇ",
                 callback_data="close",
             ),
         ],
@@ -50,11 +58,11 @@ def queue_back_markup(_, CPLAY):
         [
             [
                 InlineKeyboardButton(
-                    text=_["BACK_BUTTON"],
+                    text="ʙᴀᴄᴋ",
                     callback_data=f"queue_back_timer {CPLAY}",
                 ),
                 InlineKeyboardButton(
-                    text=_["CLOSE_BUTTON"],
+                    text="ᴄʟᴏsᴇ",
                     callback_data="close",
                 ),
             ]
@@ -66,10 +74,10 @@ def queue_back_markup(_, CPLAY):
 def aq_markup(_, chat_id):
     buttons = [
         [
-            InlineKeyboardButton(text="▷", callback_data=f"ADMIN Resume|{chat_id}"),
-            InlineKeyboardButton(text="II", callback_data=f"ADMIN Pause|{chat_id}"),
-            InlineKeyboardButton(text="‣‣I", callback_data=f"ADMIN Skip|{chat_id}"),
-            InlineKeyboardButton(text="▢", callback_data=f"ADMIN Stop|{chat_id}"),
+            InlineKeyboardButton(text="▶️", callback_data=f"ADMIN Resume|{chat_id}"),
+            InlineKeyboardButton(text="⏸️", callback_data=f"ADMIN Pause|{chat_id}"),
+            InlineKeyboardButton(text="⏭️", callback_data=f"ADMIN Skip|{chat_id}"),
+            InlineKeyboardButton(text="🛑", callback_data=f"ADMIN Stop|{chat_id}"),
         ],
     ]
     return buttons

@@ -2,9 +2,7 @@ aiofiles
 aiohttp
 beautifulsoup4
 dnspython
-ffmpeg-python
 gitpython
-hachoir
 heroku3
 httpx[http2]
 motor
@@ -20,6 +18,5 @@ speedtest-cli
 spotipy
 tgcrypto
 unidecode
-yt-dlp
-youtube-search
+yt-dlp[default]>=2025.11.12
 py-yt-search

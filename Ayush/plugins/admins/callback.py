@@ -1,6 +1,7 @@
 
 import asyncio
 
+import config
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -191,7 +192,7 @@ async def del_back_playlist(client, CallbackQuery, _):
                         ),
                         reply_markup=close_markup(_),
                     )
-                    return await Ayush.stop_stream(chat_id)
+                    return await Aayu.stop_stream(chat_id)
                 except:
                     return
         else:

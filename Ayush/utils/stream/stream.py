@@ -77,8 +77,11 @@ async def stream(
                     file_path, direct = await YouTube.download(
                         vidid, mystic, video=status, videoid=True
                     )
-                except:
-                    raise AssistantErr(_["play_14"])
+                except Exception as dl_err:
+                    import traceback
+                    traceback.print_exc()
+                    print(f"[STREAM DOWNLOAD ERROR]: {dl_err}", flush=True)
+                    raise AssistantErr(f"❌ Download Error: {dl_err}")
                 await Aayu.join_call(
                     chat_id,
                     original_chat_id,
@@ -98,7 +101,7 @@ async def stream(
                     "video" if video else "audio",
                     forceplay=forceplay,
                 )
-                img = await get_thumb(vidid)
+                img = await get_thumb(vidid, user_id, custom_thumb=thumbnail, title=title, duration=duration_min)
                 button = stream_markup(_, chat_id)
                 run = await app.send_photo(
                     original_chat_id,
@@ -116,7 +119,7 @@ async def stream(
         if count == 0:
             return
         else:
-            link = await DilBin(msg)
+            link = await AayuBin(msg)
             lines = msg.count("\n")
             if lines >= 17:
                 car = os.linesep.join(msg.split(os.linesep)[:17])
@@ -141,8 +144,13 @@ async def stream(
             file_path, direct = await YouTube.download(
                 vidid, mystic, videoid=True, video=status
             )
-        except:
-            raise AssistantErr(_["play_14"])
+            if not file_path or (not str(file_path).startswith("http") and not os.path.exists(file_path)):
+                raise Exception("Invalid file path")
+        except Exception as dl_err:
+            import traceback
+            traceback.print_exc()
+            print(f"[STREAM DOWNLOAD ERROR]: {dl_err}", flush=True)
+            raise AssistantErr(f"❌ Download Error: {dl_err}")
         if await is_active_chat(chat_id):
             await put_queue(
                 chat_id,
@@ -184,7 +192,7 @@ async def stream(
                 "video" if video else "audio",
                 forceplay=forceplay,
             )
-            img = await get_thumb(vidid)
+            img = await get_thumb(vidid, user_id, custom_thumb=thumbnail, title=title, duration=duration_min)
             button = stream_markup(_, chat_id)
             run = await app.send_photo(
                 original_chat_id,
@@ -352,7 +360,7 @@ async def stream(
                 "video" if video else "audio",
                 forceplay=forceplay,
             )
-            img = await get_thumb(vidid)
+            img = await get_thumb(vidid, user_id, custom_thumb=thumbnail, title=title, duration=duration_min)
             button = stream_markup(_, chat_id)
             run = await app.send_photo(
                 original_chat_id,

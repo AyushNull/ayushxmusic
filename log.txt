@@ -27,3 +27,9 @@ client_session: <aiohttp.client.ClientSession object at 0x00000164F196BE00>
 [15-Aug-26 02:24:07 - ERROR] - asyncio - Unclosed connector
 connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x00000164F1A3EF30>, 20381.9078879)])']
 connector: <aiohttp.connector.TCPConnector object at 0x00000164F1A8C050>
+[02-Sep-26 00:00:40 - INFO] - Ayush.core.mongo - Connecting to your Mongo Database...
+[02-Sep-26 00:00:40 - ERROR] - Ayush.core.mongo - Failed to connect to your Mongo Database.
+[02-Sep-26 00:07:32 - INFO] - Ayush.core.mongo - Connecting to your Mongo Database...
+[02-Sep-26 00:07:32 - ERROR] - Ayush.core.mongo - Failed to connect to your Mongo Database.
+[02-Sep-26 19:40:28 - INFO] - Ayush.core.mongo - Connecting to your Mongo Database...
+[02-Sep-26 19:40:28 - ERROR] - Ayush.core.mongo - Failed to connect to your Mongo Database.
