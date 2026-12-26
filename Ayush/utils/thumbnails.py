@@ -1,3 +1,4 @@
+import asyncio
 import os
 import re
 import aiofiles
@@ -440,11 +441,11 @@ async def get_thumb(videoid, user_id=None, custom_thumb=None, title=None, durati
         THUMB_COUNTER += 1
         rem = THUMB_COUNTER % 3
         if rem == 1:
-            bg = gen_thumb_style1(yt, title, duration, views, videoid, user_img)
+            bg = await asyncio.get_event_loop().run_in_executor(None, gen_thumb_style1, yt, title, duration, views, videoid, user_img)
         elif rem == 2:
-            bg = gen_thumb_style2(yt, title, duration, views, videoid, user_img)
+            bg = await asyncio.get_event_loop().run_in_executor(None, gen_thumb_style2, yt, title, duration, views, videoid, user_img)
         else:
-            bg = gen_thumb_style3(yt, title, duration, views, videoid, user_img)
+            bg = await asyncio.get_event_loop().run_in_executor(None, gen_thumb_style3, yt, title, duration, views, videoid, user_img)
 
         bg.save(out_file)
         if os.path.exists(temp_file):

@@ -1,6 +1,7 @@
 import asyncio
 import os
 import re
+import time
 from typing import Union
 import yt_dlp
 from pyrogram.enums import MessageEntityType
@@ -59,44 +60,25 @@ async def resolve(link: str) -> dict:
     raise LookupError(f"No confident match for '{link}'")
 
 
-async def download_song(link: str) -> str:
-    """Fetches audio through AayuBots API (ShrutiBots), falling back to yt-dlp."""
-    video_id = extract_video_id(link)
-    if not video_id:
-        return None
-    file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp3")
-    if os.path.exists(file_path) and os.path.getsize(file_path) > 1000:
-        return file_path
+_downloads = {}  # video id -> running task
 
-    part = file_path + ".part"
-    params = {"url": video_id, "type": "audio", "api_key": API_KEY}
-    try:
-        print(f"[API] GET {API_URL}/download?url={video_id}&type=audio&api_key=***", flush=True)
-        async with aiohttp.ClientSession() as session:
-            async with session.get(f"{API_URL}/download", params=params, timeout=aiohttp.ClientTimeout(total=120)) as resp:
-                print(f"[API] {video_id} HTTP {resp.status}", flush=True)
-                if resp.status == 200:
-                    with open(part, "wb") as f:
-                        async for chunk in resp.content.iter_chunked(262144):
-                            f.write(chunk)
-                else:
-                    print(f"[API] body: {(await resp.text())[:200]}", flush=True)
-        if os.path.exists(part) and os.path.getsize(part) > 10000:
-            os.replace(part, file_path)
-            return file_path
-    except Exception as e:
-        print(f"[API ERROR] {video_id}: {type(e).__name__}", flush=True)
-    finally:
-        if os.path.exists(part):
-            os.remove(part)
 
+def _cached_audio(video_id: str):
+    for ext in ("mp3", "m4a", "webm"):
+        path = os.path.join(DOWNLOAD_DIR, f"{video_id}.{ext}")
+        if os.path.exists(path) and os.path.getsize(path) > 10000:
+            return path
+    return None
+
+
+async def _via_ytdlp(video_id: str):
     opts = {
         "format": "bestaudio[ext=m4a]/bestaudio/18/best",
         "outtmpl": os.path.join(DOWNLOAD_DIR, f"{video_id}.%(ext)s"),
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "socket_timeout": 20,
+        "socket_timeout": 15,
     }
 
     def fetch():
@@ -111,6 +93,63 @@ async def download_song(link: str) -> str:
     except Exception as e:
         print(f"[YTDLP ERROR] {video_id}: {e}", flush=True)
     return None
+
+
+async def _via_api(video_id: str):
+    file_path = os.path.join(DOWNLOAD_DIR, f"{video_id}.mp3")
+    part = file_path + ".part"
+    params = {"url": video_id, "type": "audio", "api_key": API_KEY}
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(f"{API_URL}/download", params=params, timeout=aiohttp.ClientTimeout(total=120)) as resp:
+                print(f"[API] {video_id} HTTP {resp.status}", flush=True)
+                if resp.status != 200:
+                    print(f"[API] body: {(await resp.text())[:200]}", flush=True)
+                    return None
+                with open(part, "wb") as f:
+                    async for chunk in resp.content.iter_chunked(262144):
+                        f.write(chunk)
+        if os.path.getsize(part) > 10000:
+            os.replace(part, file_path)
+            return file_path
+    except Exception as e:
+        print(f"[API ERROR] {video_id}: {type(e).__name__}", flush=True)
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
+    return None
+
+
+async def _fetch_audio(video_id: str):
+    """yt-dlp first; if it fails or takes over 5s, race it against the API."""
+    started = time.monotonic()
+    pending = {asyncio.ensure_future(_via_ytdlp(video_id))}
+    done, pending = await asyncio.wait(pending, timeout=5)
+    path = next((t.result() for t in done if t.result()), None)
+    if not path:
+        pending.add(asyncio.ensure_future(_via_api(video_id)))
+        while pending and not path:
+            done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+            path = next((t.result() for t in done if t.result()), None)
+    for task in pending:
+        task.cancel()
+    print(f"[TIMING] {video_id} download {time.monotonic() - started:.1f}s ok={bool(path)}", flush=True)
+    return path
+
+
+async def download_song(link: str) -> str:
+    """Cached file, else one shared download per video."""
+    video_id = extract_video_id(link)
+    if not video_id:
+        return None
+    cached = _cached_audio(video_id)
+    if cached:
+        return cached
+    task = _downloads.get(video_id)
+    if task is None:
+        task = _downloads[video_id] = asyncio.ensure_future(_fetch_audio(video_id))
+        task.add_done_callback(lambda _: _downloads.pop(video_id, None))
+    return await asyncio.shield(task)
 
 
 async def download_video(link: str) -> str:

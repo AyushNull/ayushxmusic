@@ -6,6 +6,15 @@ from Ayush.utils.formatters import check_duration, seconds_to_min
 from config import autoclean, time_to_seconds
 
 
+def prefetch_next(chat_id):
+    """Downloads the next queued song in the background."""
+    queue = db.get(chat_id) or []
+    if len(queue) > 1 and str(queue[1]["file"]).startswith("vid_") and str(queue[1]["streamtype"]) == "audio":
+        from Ayush.platforms.Youtube import download_song
+
+        asyncio.ensure_future(download_song(queue[1]["vidid"]))
+
+
 async def put_queue(
     chat_id,
     original_chat_id,
@@ -45,6 +54,7 @@ async def put_queue(
     else:
         db[chat_id].append(put)
     autoclean.append(file)
+    prefetch_next(chat_id)
 
 
 async def put_queue_index(

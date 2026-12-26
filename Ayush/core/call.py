@@ -676,6 +676,9 @@ class Call:
                 db[chat_id][0]["markup"] = "tg"
             elif "vid_" in queued:
                 mystic = await app.send_message(original_chat_id, _["call_7"])
+                from Ayush.utils.stream.queue import prefetch_next
+
+                prefetch_next(chat_id)
                 try:
                     file_path, direct = await YouTube.download(
                         videoid,
